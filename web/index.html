@@ -249,6 +249,9 @@ h1 { overflow-wrap: anywhere; }
    so it reads as quiet rather than as a warning. */
 .dot.paused   { background: var(--text-muted); }
 
+/* Hollow: the numbers below it are an example, so nothing here is lit. */
+.dot.sample   { background: transparent; border: 1px solid var(--primary); }
+
 /* Sidecar picker. Hidden unless servers.json lists more than one target. */
 .target {
   appearance: none;
@@ -290,6 +293,65 @@ h1 { overflow-wrap: anywhere; }
   pointer-events: none;
 }
 
+/* ---- connection notice -------------------------------------------------- */
+
+/* Says what the page is showing when that is not a live server, and takes the
+   address of one. The cyan edge is what separates it from the tiles below: a
+   disclaimer that looks like one more tile does not get read. */
+.notice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 400px);
+  gap: var(--s-4) var(--s-8);
+  align-items: center;
+  margin-bottom: var(--s-2);
+  padding: var(--s-5) var(--s-6);
+  background: rgba(0, 229, 255, 0.06);
+  border: 1px solid var(--primary);
+}
+@media (max-width: 720px) {
+  .notice { grid-template-columns: minmax(0, 1fr); padding: var(--s-4); }
+}
+.notice p { margin: 0; max-width: 60ch; }
+.notice a { color: var(--text-secondary); }
+.notice code {
+  font-family: var(--mono);
+  font-size: 12px;
+  word-break: break-all;
+  color: var(--text-secondary);
+}
+.connect label { display: block; font-size: 12px; line-height: 16px; margin-bottom: var(--s-2); }
+.connect-row { display: flex; gap: var(--s-2); }
+.connect input {
+  flex: 1;
+  min-width: 0;
+  background: var(--page);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  color: var(--text-primary);
+  font-family: var(--mono);
+  /* 16px on purpose: iOS zooms the whole page into any smaller field. */
+  font-size: 16px;
+  line-height: 24px;
+  padding: var(--s-1) var(--s-3);
+}
+.connect button {
+  background: var(--primary);
+  border: 0;
+  border-radius: var(--r-md);
+  color: #000;
+  cursor: pointer;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  padding: 0 var(--s-4);
+}
+.connect input:focus-visible,
+.connect button:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
+.connect .hint { margin: var(--s-2) 0 0; }
+.connect .hint.error { color: var(--critical); }
+
 /* ---- KPI grid ----------------------------------------------------------- */
 
 .tiles {
@@ -309,7 +371,6 @@ h1 { overflow-wrap: anywhere; }
   transition: border-color var(--dur) var(--ease);
 }
 .tile:hover { border-color: var(--border-strong); }
-.tile.wide { grid-column: 1 / -1; }
 
 .tile .label {
   font-family: var(--mono);
@@ -336,15 +397,6 @@ h1 { overflow-wrap: anywhere; }
   white-space: nowrap;
 }
 .tile .sub { font-size: 12px; line-height: 16px; color: var(--text-muted); margin-top: var(--s-2); }
-.tile code {
-  font-family: var(--mono);
-  font-size: 11px;
-  background: var(--track);
-  border-radius: var(--r-sm);
-  padding: 1px 5px;
-  word-break: break-all;
-  color: var(--text-secondary);
-}
 
 /* ---- surface tabs ------------------------------------------------------- */
 
@@ -584,7 +636,7 @@ summary {
    they stack rather than squeeze a 600-wide plot into half a phone. */
 .panels {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr));
   gap: var(--s-2);
   align-items: start;
 }
@@ -665,6 +717,14 @@ summary {
   background-size: auto 100%;
   image-rendering: pixelated;
 }
+
+/* The sample has no sidecar to fetch icons from, so the rows close up over the
+   empty column, and the logistics grid spells out what the icons would show. */
+.no-icons .bar-row { grid-template-columns: minmax(0, 128px) 1fr auto; }
+.no-icons .bar-row.slot { grid-template-columns: 10px minmax(0, 138px) 1fr auto; }
+.no-icons .contents { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); }
+.cell-name { display: none; font-size: 12px; line-height: 16px; color: var(--text-muted); }
+.no-icons .cell-name { display: block; }
 
 /* Hover-to-highlight, added to the game in 2.0.7: the hovered line stays, the
    others recede. Done with opacity so no line actually disappears. */
@@ -793,6 +853,22 @@ footer {
     </div>
     <div class="hero-visual" id="webgl-container" aria-hidden="true"></div>
   </header>
+
+  <section class="notice" id="notice" aria-labelledby="notice-title" hidden>
+    <div>
+      <h2 id="notice-title"></h2>
+      <p id="notice-text"></p>
+    </div>
+    <form class="connect" id="connect" novalidate>
+      <label for="connect-host">Connect to your own server</label>
+      <div class="connect-row">
+        <input id="connect-host" type="text" inputmode="url" placeholder="fb.example.com"
+          autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="connect-hint">
+        <button type="submit">Connect</button>
+      </div>
+      <p class="hint" id="connect-hint" aria-live="polite"></p>
+    </form>
+  </section>
 
   <div class="tiles" id="tiles"></div>
 
@@ -935,6 +1011,9 @@ let lastProgressAt = 0;
 let streamOpen = false;
 let hoverIndex = null;
 
+// True while the numbers on screen come from sample.js rather than a server.
+let showingSample = false;
+
 // ---- formatting -----------------------------------------------------------
 
 function watts(w) {
@@ -978,6 +1057,8 @@ function pretty(name) {
  * is why the name is always rendered too.
  */
 function icon(name) {
+  // Nothing is serving icons, so asking would only be a page of failed requests.
+  if (showingSample) return '';
   return `<span class="icon" role="img" aria-label="${pretty(name)}"
     style="background-image:url('${target.url}/icons/${encodeURIComponent(name)}.png')"></span>`;
 }
@@ -1428,6 +1509,7 @@ function contentsGrid(contents) {
     entries.map(([name, n]) =>
       `<div class="cell" title="${pretty(name)}: ${count(n)}">
         ${icon(name)}
+        <span class="cell-name">${pretty(name)}</span>
         <span class="cell-count">${abbrev(n)}</span>
       </div>`).join('') +
     '</div>';
@@ -1549,7 +1631,7 @@ function render() {
     `tick ${snapshot.tick.toLocaleString()}` + (m.paused ? ' · paused' : '') +
     (m.speed && m.speed !== 1 ? ` · ${m.speed}× speed` : '');
   document.getElementById('foot').textContent =
-    `mod ${m.modVersion} · evolution ${(m.evolution || 0).toFixed(1)}% · ${names.length} surfaces`;
+    `${showingSample ? 'sample data' : 'mod ' + m.modVersion} · evolution ${(m.evolution || 0).toFixed(1)}% · ${names.length} surfaces`;
 
   if (section !== 'production') return;
 
@@ -1746,8 +1828,10 @@ const api = (path) => target.url + path;
 // sidecar behind a tunnel or a proxy that terminates TLS.
 function parsePathTarget() {
   const match = location.pathname.match(/^\/target\/(.+)$/);
-  if (!match) return null;
+  return match && parseTarget(match[1]);
+}
 
+function parseTarget(text) {
   // Both the decode and the parse are inside the try. A truncated link -
   // /target/my-sidecar%2, easily produced by a chat client - makes
   // decodeURIComponent throw, and that throw would otherwise escape through
@@ -1756,7 +1840,7 @@ function parsePathTarget() {
   // hint, because every path that could explain the state is downstream of it.
   let url;
   try {
-    let spec = decodeURIComponent(match[1]).replace(/\/+$/, '');
+    let spec = decodeURIComponent(text).trim().replace(/\/+$/, '');
     if (!spec) return null;
 
     // Browsers collapse a doubled slash inside a path, so a scheme written into
@@ -1766,6 +1850,8 @@ function parsePathTarget() {
     if (!/^https?:\/\//i.test(spec)) spec = 'https://' + spec;
 
     url = new URL(spec);
+    // Chrome escapes a space in a host instead of refusing it.
+    if (url.host.includes('%')) return null;
   } catch {
     return null; // not a host at all; fall through to the normal resolution
   }
@@ -1876,6 +1962,7 @@ function selectTarget(id) {
   hoverIndex = null;
   colourSlots.clear();
   history = {};
+  leaveSample();
   clearView();
   setStatus('', 'connecting…');
   connect();
@@ -1885,31 +1972,117 @@ document.getElementById('server').addEventListener('change', (event) => {
   selectTarget(event.target.value);
 });
 
-// A statically hosted page has no API of its own, so the same-origin fallback is
-// a dead end until the URL names a sidecar. Say that, rather than spinning on
-// "reconnecting" forever. Built as nodes, never markup: the host comes out of
-// the address bar and must not be able to write HTML into the page.
-function showSetupHint() {
-  const tile = document.createElement('div');
-  tile.className = 'tile wide';
+// ---- no server ------------------------------------------------------------
 
-  const label = document.createElement('div');
-  label.className = 'label';
-  label.textContent = 'No sidecar reachable';
+// Nothing answered, and there are two different people looking at that.
+//
+// Someone who followed the bare link asked for no server in particular. An
+// empty dashboard tells them nothing about what this is, so they get a fixed
+// example with a notice over it saying so.
+//
+// Someone whose URL names a server asked for that one. Showing them invented
+// numbers under its address would be a lie, so they get told it is unreachable.
+//
+// Either way the notice carries a field for an address, because the next step is
+// the same. Built as nodes, never markup: the host comes out of the address bar
+// and must not be able to write HTML into the page.
+const namedInUrl = () => target.id === 'path' || target.id === 'custom';
+
+const CONNECT_HINT = 'The address of your sidecar. It has to be reachable over https.';
+
+function showNotice(title, ...text) {
+  document.getElementById('notice-title').textContent = title;
+  document.getElementById('notice-text').replaceChildren(...text);
+  setConnectHint(CONNECT_HINT);
+  document.getElementById('notice').hidden = false;
+}
+
+function link(text, href) {
+  const a = document.createElement('a');
+  a.href = href;
+  a.textContent = text;
+  return a;
+}
+
+function showUnreachable() {
+  // Every retry lands here. Rebuilding the notice would wipe the form's own
+  // message while someone is reading it.
+  if (!document.getElementById('notice').hidden) return;
 
   const where = document.createElement('code');
   where.textContent = (target.url || location.origin) + '/api/stream';
-  const how = document.createElement('code');
-  how.textContent = location.origin + '/target/<sidecar-host>';
-
-  const sub = document.createElement('div');
-  sub.className = 'sub';
-  sub.append('Nothing answered at ', where, '. Name a sidecar in the URL: ', how,
-    ' — it has to be reachable over https, so put it behind a tunnel rather than opening a port.');
-
-  tile.append(label, sub);
-  document.getElementById('tiles').replaceChildren(tile);
+  showNotice('No server reachable', 'Nothing answered at ', where, '. Still trying. You can also ',
+    link('look around with sample data', '/'), '.');
 }
+
+async function showSample() {
+  if (showingSample || snapshot) return;
+  const wanted = target;
+  let sample;
+  try {
+    sample = await import('/sample.js');
+  } catch {
+    showUnreachable(); // an old cached page, or a host without the file
+    return;
+  }
+  // A server can answer, or be switched, while the file is loading.
+  if (snapshot || target !== wanted) return;
+
+  showingSample = true;
+  document.body.classList.add('no-icons');
+  history = sample.history;
+  snapshot = sample.snapshot;
+  // The label names the server that did not answer, which is not whose data this is.
+  document.getElementById('target-note').textContent = '';
+  showNotice('Sample data',
+    'The live server is offline, so these numbers are a fixed example of a small factory. To see your own, ',
+    link('set up the mod', 'https://github.com/aronbodogai/factorio-broadcast#quick-start'),
+    ' and enter its address here.');
+  setStatus('sample', 'sample data');
+  render();
+}
+
+/** Drop the example entirely, so no part of it can be read as the server's. */
+function leaveSample() {
+  document.getElementById('notice').hidden = true;
+  if (!showingSample) return;
+  showingSample = false;
+  document.body.classList.remove('no-icons');
+  snapshot = null;
+  history = {};
+  surface = null;
+  selectedWindow = null;
+  logisticNetwork = null;
+  selected.clear();
+  colourSlots.clear();
+  renderTargets();
+}
+
+function setConnectHint(text, isError = false) {
+  const hint = document.getElementById('connect-hint');
+  hint.textContent = text;
+  hint.classList.toggle('error', isError);
+  document.getElementById('connect-host').setAttribute('aria-invalid', String(isError));
+}
+
+document.getElementById('connect').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const field = document.getElementById('connect-host');
+  const wanted = parseTarget(field.value);
+  if (!wanted) {
+    setConnectHint('Enter a host name, like fb.example.com.', true);
+    field.focus();
+    return;
+  }
+  if (location.protocol === 'https:' && wanted.url.startsWith('http:')) {
+    setConnectHint('This page is served over https, so the browser blocks plain http servers.', true);
+    field.focus();
+    return;
+  }
+  // ?api= rather than /target/: the sidecar serves this page too, and it has no
+  // fallback that would route /target/... back to it.
+  location.assign('/?api=' + encodeURIComponent(wanted.url));
+});
 
 // ---- transport ------------------------------------------------------------
 
@@ -1945,9 +2118,25 @@ function merge(previous, frame) {
   return { ...frame, surfaces };
 }
 
+// How long to wait for a server that neither answers nor refuses, and how often
+// to look for one again once the sample is up. Slower than the usual retry: the
+// reader has something to look at, and nothing on screen is waiting on it.
+const SAMPLE_AFTER_MS = 4000;
+const SAMPLE_RETRY_MS = 30000;
+
 function connect() {
   const source = new EventSource(api('/api/stream'));
   stream = source;
+
+  // The history that came with a stream whose first snapshot has not arrived
+  // yet, held back so it is never drawn together with the sample's.
+  let early = {};
+
+  if (!namedInUrl()) {
+    setTimeout(() => {
+      if (stream === source && !streamOpen) showSample();
+    }, SAMPLE_AFTER_MS);
+  }
 
   // History arrives on its own event: it is the bulk of the payload and changes
   // once every few seconds, for one surface and window at a time, so it is sent
@@ -1956,10 +2145,11 @@ function connect() {
   source.addEventListener('history', (event) => {
     if (stream !== source) return;
     try {
+      const into = showingSample ? early : history;
       for (const [surface, windows] of Object.entries(JSON.parse(event.data))) {
-        history[surface] = Object.assign(history[surface] || {}, windows);
+        into[surface] = Object.assign(into[surface] || {}, windows);
       }
-      if (snapshot) render();
+      if (snapshot && !showingSample) render();
     } catch (err) {
       /* a malformed slice must not take the snapshot stream down with it */
     }
@@ -1968,7 +2158,13 @@ function connect() {
   source.onmessage = (event) => {
     if (stream !== source) return; // superseded by a target switch
     try {
-      snapshot = merge(snapshot, JSON.parse(event.data));
+      const frame = JSON.parse(event.data);
+      if (showingSample) {
+        leaveSample();
+        history = early;
+      }
+      document.getElementById('notice').hidden = true;
+      snapshot = merge(snapshot, frame);
       // A frame arriving is not the same as the game running. The sidecar
       // replays its last snapshot to every stream that connects, so a paused
       // server hands out a fresh-looking frame each time the connection is
@@ -2002,13 +2198,16 @@ function connect() {
   source.onerror = () => {
     if (stream !== source) return;
     streamOpen = false;
-    setStatus('down', 'reconnecting…');
+    if (!showingSample) setStatus('down', 'reconnecting…');
     // Never connected at all: the target is wrong, not merely down.
-    if (!snapshot) showSetupHint();
+    if (!snapshot) {
+      if (namedInUrl()) showUnreachable();
+      else showSample();
+    }
     source.close();
     setTimeout(() => {
       if (stream === source) connect();
-    }, 2000);
+    }, showingSample ? SAMPLE_RETRY_MS : 2000);
   };
 }
 

@@ -258,7 +258,8 @@ node scripts/udp-tap.js 41234 5                               # raw datagrams, u
 ```
 mod/          broadcast.lua is the implementation; control.lua wraps it as a mod
 sidecar/      Node 22 + TypeScript, no dependencies, no build step
-web/          index.html is the dashboard; servers.json names the sidecars it can reach
+web/          index.html is the dashboard; servers.json names the sidecars it can reach;
+              sample.js is the example factory shown when none of them answers
 scripts/      dev.sh (WSL driver), make-scenario.py (softmod build), rcon.js, udp-tap.js
 wrangler.jsonc  deploys web/ to Cloudflare as static assets, no Worker script
 dev/          gitignored: Windows-side scratch instance
@@ -309,6 +310,22 @@ than one entry a picker appears in the header; with one it stays hidden.
 
 An empty `url` means same-origin. If the file is missing, the page falls back to
 same-origin.
+
+### When no sidecar answers
+
+What the page shows depends on whether the URL named a server.
+
+- **It did not.** The page shows the example factory from `web/sample.js`, with a
+  notice above it saying the numbers are a sample. It looks for the real server
+  again every 30 seconds and drops the sample as soon as a snapshot arrives.
+- **It did**, through `/target/` or `?api=`. The page says that nothing answered
+  at that address and keeps trying. It never shows sample numbers under the
+  address of a real server.
+
+Both notices have a field for a sidecar's address, which opens the page with
+`?api=<that address>`. The sample is fixed: it has the same shape as the
+sidecar's own snapshot and history, so a change to either has to be made there
+too.
 
 Switching servers closes the stream and clears every panel: ticks, surfaces and
 series colours all belong to the game being left. Cross-origin needs nothing on
@@ -402,6 +419,7 @@ made that read `live` for a server that had been idle for hours.
 | `no data for 12s` | No progress for 5×. Could be the game, could be the pipe. |
 | `paused · 20m 44s` | No progress for 10×, with the stream still open. |
 | `reconnecting…` | The stream itself is down: sidecar or tunnel unreachable. |
+| `sample data` | No server has answered since the page opened, so the figures are the example factory. |
 
 Every threshold is a multiple of the *measured* cadence, never a fixed number of
 seconds. One snapshot per second is a coincidence of the defaults: the mod emits
